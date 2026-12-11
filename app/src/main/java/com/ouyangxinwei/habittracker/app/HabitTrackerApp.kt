@@ -25,6 +25,7 @@ import com.ouyangxinwei.habittracker.feature.placeholder.PlaceholderScreen
 import com.ouyangxinwei.habittracker.feature.today.CalendarScreen
 import com.ouyangxinwei.habittracker.feature.today.HabitListScreen
 import com.ouyangxinwei.habittracker.feature.today.HabitListViewModel
+import com.ouyangxinwei.habittracker.feature.today.HistoryScreen
 import com.ouyangxinwei.habittracker.feature.today.StatisticsScreen
 
 private data class Destination(val route: String, val label: String, val icon: androidx.compose.ui.graphics.vector.ImageVector)
@@ -58,7 +59,8 @@ fun HabitTrackerApp() {
         NavHost(navController, startDestination = "today", modifier = Modifier.padding(padding)) {
             composable("today") { HabitListScreen(viewModel, "今日") }
             composable("habits") { HabitListScreen(viewModel, "习惯") }
-            composable("calendar") { CalendarScreen(viewModel) }
+            composable("calendar") { CalendarScreen(viewModel) { navController.navigate("history") }
+            composable("history") { HistoryScreen(viewModel) }
             composable("statistics") { StatisticsScreen(viewModel) }
             composable("settings") { PlaceholderScreen("设置") }
         }
