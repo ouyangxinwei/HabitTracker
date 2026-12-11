@@ -1,5 +1,9 @@
 package com.ouyangxinwei.habittracker.feature.today
 
+import android.app.TimePickerDialog
+import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -22,6 +26,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -32,6 +37,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.ouyangxinwei.habittracker.data.local.HabitEntity
@@ -40,10 +46,18 @@ import com.ouyangxinwei.habittracker.data.local.HabitEntity
 fun HabitListScreen(viewModel: HabitListViewModel, title: String) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
+    val context = LocalContext.current
     var editingHabit by remember { mutableStateOf<HabitEntity?>(null) }
     var showEditor by remember { mutableStateOf(false) }
     var showArchived by remember { mutableStateOf(false) }
     var deleteTarget by remember { mutableStateOf<HabitEntity?>(null) }
+    var permissionTarget by remember { mutableStateOf<HabitEntity?>(null) }
+    val notificationPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        val habit = permissionTarget
+        permissionTarget = null
+        if (granted && habit != null) viewModel.setReminder(habit, true, habit.reminderMinutes ?: 9 * 60)
+        else if (!granted) viewModel.showMessage("通知权限未开启。你仍可正常使用习惯和打卡功能，也可在系统设置中允许通知。")
+    }
 
     LaunchedEffect(state.message) {
         state.message?.let { snackbarHostState.showSnackbar(it); viewModel.clearMessage() }
@@ -98,10 +112,20 @@ fun HabitListScreen(viewModel: HabitListViewModel, title: String) {
                                     Text(habit.name, style = MaterialTheme.typography.titleMedium)
                                     habit.description?.let { Text(it, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                                     if (habit.isPaused) Text("已暂停", color = MaterialTheme.colorScheme.tertiary)
+                                    ReminderRow(
+                                        habit = habit,
+                                        onToggle = { enabled ->
+                                            if (enabled && Build.VERSION.SDK_INT >= 33 &&
+                                                context.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED
+                                            ) {
+                                                permissionTarget = habit
+                                                notificationPermission.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+                                            } else viewModel.setReminder(habit, enabled, habit.reminderMinutes ?: 9 * 60)
+                                        },
+                                        onTimeChange = { minutes -> viewModel.setReminder(habit, habit.reminderEnabled, minutes) }
+                                    )
                                     Row {
-                                        TextButton(onClick = { viewModel.togglePaused(habit) }) {
-                                            Text(if (habit.isPaused) "恢复" else "暂停")
-                                        }
+                                        TextButton(onClick = { viewModel.togglePaused(habit) }) { Text(if (habit.isPaused) "恢复" else "暂停") }
                                         TextButton(onClick = { viewModel.archive(habit) }) { Text("归档") }
                                         TextButton(onClick = { deleteTarget = habit }) { Text("删除") }
                                     }
@@ -127,11 +151,29 @@ fun HabitListScreen(viewModel: HabitListViewModel, title: String) {
             onDismissRequest = { deleteTarget = null },
             title = { Text("永久删除习惯？") },
             text = { Text("“${habit.name}”及其全部历史打卡记录都会被删除，且无法恢复。") },
-            confirmButton = {
-                Button(onClick = { viewModel.delete(habit); deleteTarget = null }) { Text("永久删除") }
-            },
+            confirmButton = { Button(onClick = { viewModel.delete(habit); deleteTarget = null }) { Text("永久删除") } },
             dismissButton = { TextButton(onClick = { deleteTarget = null }) { Text("取消") } }
         )
+    }
+}
+
+@Composable
+private fun ReminderRow(habit: HabitEntity, onToggle: (Boolean) -> Unit, onTimeChange: (Int) -> Unit) {
+    val context = LocalContext.current
+    val minutes = habit.reminderMinutes ?: 9 * 60
+    val hour = minutes / 60
+    val minute = minutes % 60
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(Modifier.weight(1f)) {
+            Text("每日提醒", style = MaterialTheme.typography.bodyMedium)
+            Text(if (habit.reminderEnabled) "每天提醒一次" else "未开启", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        TextButton(onClick = {
+            TimePickerDialog(context, { _, selectedHour, selectedMinute ->
+                onTimeChange(selectedHour * 60 + selectedMinute)
+            }, hour, minute, true).show()
+        }) { Text("%02d:%02d".format(hour, minute)) }
+        Switch(checked = habit.reminderEnabled, enabled = !habit.isPaused && habit.archivedAt == null, onCheckedChange = onToggle)
     }
 }
 
