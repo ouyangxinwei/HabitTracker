@@ -42,7 +42,9 @@ fun HabitTrackerApp() {
     val currentEntry = navController.currentBackStackEntryAsState()
     val currentRoute = currentEntry.value?.destination?.route
     val application = LocalContext.current.applicationContext as HabitTrackerApplication
-    val viewModel: HabitListViewModel = viewModel(factory = HabitListViewModel.factory(application.container.habitRepository, application.container.dateProvider))
+    val viewModel: HabitListViewModel = viewModel(factory = HabitListViewModel.factory(
+        application.container.habitRepository, application.container.dateProvider, application.container.reminderScheduler
+    ))
     Scaffold(bottomBar = {
         NavigationBar {
             destinations.forEach { destination ->
