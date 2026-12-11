@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">HabitTracker</string>
+    <string name="phase0_ready">工程骨架已建立</string>
+    <string name="phase0_description">接下来将实现习惯创建、今日列表与打卡闭环。</string>
+</resources>
