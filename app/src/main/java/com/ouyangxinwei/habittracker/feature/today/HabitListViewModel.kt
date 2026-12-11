@@ -1,9 +1,9 @@
 package com.ouyangxinwei.habittracker.feature.today
-
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.ouyangxinwei.habittracker.core.time.DateProvider
+import com.ouyangxinwei.habittracker.data.local.CheckInEntity
 import com.ouyangxinwei.habittracker.data.local.HabitEntity
 import com.ouyangxinwei.habittracker.domain.repository.HabitRepository
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -14,6 +14,7 @@ import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.time.LocalDate
+import java.time.YearMonth
 
 data class TodayUiState(
     val dateLabel: String,
@@ -21,65 +22,57 @@ data class TodayUiState(
     val archivedHabits: List<HabitEntity> = emptyList(),
     val allHabits: List<HabitEntity> = emptyList(),
     val completedHabitIds: Set<Long> = emptySet(),
+    val allCheckIns: List<CheckInEntity> = emptyList(),
     val selectedDate: String = dateLabel,
+    val selectedMonth: String = dateLabel.take(7),
     val isLoading: Boolean = true,
     val message: String? = null
 ) {
-    val completedCount: Int get() = habits.count { !it.isPaused && it.id in completedHabitIds }
-    val totalCount: Int get() = habits.count { !it.isPaused }
+    val completedCount get() = habits.count { !it.isPaused && it.id in completedHabitIds }
+    val totalCount get() = habits.count { !it.isPaused }
+    val monthCheckIns get() = allCheckIns.filter { it.localDate.startsWith(selectedMonth) }
+    val monthActiveDays get() = monthCheckIns.map { it.localDate }.distinct().size
 }
+private data class HabitLists(val active: List<HabitEntity>, val archived: List<HabitEntity>, val all: List<HabitEntity>)
+private data class DailyData(val lists: HabitLists, val checkIns: List<CheckInEntity>)
 
-class HabitListViewModel(
-    private val repository: HabitRepository,
-    private val dateProvider: DateProvider
-) : ViewModel() {
+class HabitListViewModel(private val repository: HabitRepository, private val dateProvider: DateProvider) : ViewModel() {
     private val today = dateProvider.today()
     private val selectedDate = MutableStateFlow(today)
+    private val selectedMonth = MutableStateFlow(YearMonth.from(today))
     private val message = MutableStateFlow<String?>(null)
     private val selectedDateCheckIns = selectedDate.flatMapLatest { repository.observeCheckIns(it.toString()) }
-    private val habitLists = combine(
-        repository.observeActiveHabits(),
-        repository.observeArchivedHabits(),
-        repository.observeAllHabits()
-    ) { active, archived, all -> Triple(active, archived, all) }
-
-    val uiState: StateFlow<TodayUiState> = combine(
-        combine(habitLists, selectedDateCheckIns) { lists, checkIns -> lists to checkIns },
-        selectedDate
-    ) { data, date ->
+    private val habitLists = combine(repository.observeActiveHabits(), repository.observeArchivedHabits(), repository.observeAllHabits()) { active, archived, all ->
+        HabitLists(active, archived, all)
+    }
+    private val dailyData = combine(habitLists, selectedDateCheckIns) { lists, checkIns -> DailyData(lists, checkIns) }
+    val uiState: StateFlow<TodayUiState> = combine(dailyData, repository.observeAllCheckIns(), selectedDate, selectedMonth) { daily, allCheckIns, date, month ->
         TodayUiState(
-            dateLabel = today.toString(),
-            habits = data.first.first,
-            archivedHabits = data.first.second,
-            allHabits = data.first.third,
-            completedHabitIds = data.second.map { it.habitId }.toSet(),
-            selectedDate = date.toString(),
-            isLoading = false
+            dateLabel = today.toString(), habits = daily.lists.active, archivedHabits = daily.lists.archived,
+            allHabits = daily.lists.all, completedHabitIds = daily.checkIns.map { it.habitId }.toSet(),
+            allCheckIns = allCheckIns, selectedDate = date.toString(), selectedMonth = month.toString(), isLoading = false
         )
     }.combine(message) { state, currentMessage -> state.copy(message = currentMessage) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), TodayUiState(today.toString()))
 
     fun selectDate(date: LocalDate) {
-        selectedDate.value = date.coerceAtMost(dateProvider.today())
+        val safe = date.coerceAtMost(dateProvider.today())
+        selectedDate.value = safe
+        selectedMonth.value = YearMonth.from(safe)
     }
-
+    fun selectMonth(month: YearMonth) {
+        val current = YearMonth.from(dateProvider.today())
+        selectedMonth.value = if (month.isAfter(current)) current else month
+    }
     fun toggleToday(habit: HabitEntity) = toggleOnDate(habit, today)
-
     fun toggleOnDate(habit: HabitEntity, date: LocalDate) {
         if (habit.isPaused || habit.archivedAt != null || date.isAfter(dateProvider.today())) return
         viewModelScope.launch {
             runCatching {
-                repository.toggleCheckIn(
-                    habitId = habit.id,
-                    localDate = date.toString(),
-                    today = dateProvider.today().toString(),
-                    completedAt = dateProvider.nowMillis(),
-                    timeZoneId = dateProvider.zoneId().id
-                )
+                repository.toggleCheckIn(habit.id, date.toString(), dateProvider.today().toString(), dateProvider.nowMillis(), dateProvider.zoneId().id)
             }.onFailure { message.value = it.message ?: "打卡操作失败，请重试。" }
         }
     }
-
     fun togglePaused(habit: HabitEntity) {
         viewModelScope.launch {
             runCatching { repository.setPaused(habit.id, !habit.isPaused, dateProvider.nowMillis()) }
@@ -87,7 +80,6 @@ class HabitListViewModel(
                 .onFailure { message.value = it.message ?: "操作失败" }
         }
     }
-
     fun archive(habit: HabitEntity) {
         viewModelScope.launch {
             runCatching { repository.setArchived(habit.id, dateProvider.nowMillis(), dateProvider.nowMillis()) }
@@ -95,7 +87,6 @@ class HabitListViewModel(
                 .onFailure { message.value = it.message ?: "归档失败" }
         }
     }
-
     fun restore(habit: HabitEntity) {
         viewModelScope.launch {
             runCatching { repository.setArchived(habit.id, null, dateProvider.nowMillis()) }
@@ -103,7 +94,6 @@ class HabitListViewModel(
                 .onFailure { message.value = it.message ?: "恢复失败" }
         }
     }
-
     fun delete(habit: HabitEntity) {
         viewModelScope.launch {
             runCatching { repository.deleteHabit(habit.id) }
@@ -111,7 +101,6 @@ class HabitListViewModel(
                 .onFailure { message.value = it.message ?: "删除失败" }
         }
     }
-
     fun saveHabit(id: Long?, name: String, description: String) {
         viewModelScope.launch {
             runCatching {
@@ -121,17 +110,14 @@ class HabitListViewModel(
                 .onFailure { message.value = it.message ?: "保存失败，请重试。" }
         }
     }
-
     fun clearMessage() { message.value = null }
-
     companion object {
-        fun factory(repository: HabitRepository, dateProvider: DateProvider) =
-            object : ViewModelProvider.Factory {
-                @Suppress("UNCHECKED_CAST")
-                override fun <T : ViewModel> create(modelClass: Class<T>): T {
-                    require(modelClass.isAssignableFrom(HabitListViewModel::class.java))
-                    return HabitListViewModel(repository, dateProvider) as T
-                }
+        fun factory(repository: HabitRepository, dateProvider: DateProvider) = object : ViewModelProvider.Factory {
+            @Suppress("UNCHECKED_CAST")
+            override fun <T : ViewModel> create(modelClass: Class<T>): T {
+                require(modelClass.isAssignableFrom(HabitListViewModel::class.java))
+                return HabitListViewModel(repository, dateProvider) as T
             }
+        }
     }
 }

@@ -8,6 +8,10 @@ import kotlinx.coroutines.flow.Flow
 interface CheckInDao {
     @Query("SELECT * FROM check_ins WHERE localDate=:date ORDER BY completedAt")
     fun observeByDate(date: String): Flow<List<CheckInEntity>>
+    @Query("SELECT * FROM check_ins WHERE localDate BETWEEN :startDate AND :endDate ORDER BY localDate, completedAt")
+    fun observeBetween(startDate: String, endDate: String): Flow<List<CheckInEntity>>
+    @Query("SELECT * FROM check_ins ORDER BY localDate, completedAt")
+    fun observeAll(): Flow<List<CheckInEntity>>
     @Query("SELECT * FROM check_ins WHERE habitId=:habitId ORDER BY localDate")
     fun observeByHabit(habitId: Long): Flow<List<CheckInEntity>>
     @Query("SELECT * FROM check_ins WHERE habitId=:habitId AND localDate=:date LIMIT 1")
