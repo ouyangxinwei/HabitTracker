@@ -61,8 +61,14 @@ class HabitListViewModel(private val repository: HabitRepository, private val da
         selectedMonth.value = YearMonth.from(safe)
     }
     fun selectMonth(month: YearMonth) {
-        val current = YearMonth.from(dateProvider.today())
-        selectedMonth.value = if (month.isAfter(current)) current else month
+        val currentMonth = YearMonth.from(dateProvider.today())
+        val safeMonth = if (month.isAfter(currentMonth)) currentMonth else month
+        val currentDate = selectedDate.value
+        val day = minOf(currentDate.dayOfMonth, safeMonth.lengthOfMonth())
+        val candidate = safeMonth.atDay(day)
+        val safeDate = candidate.coerceAtMost(dateProvider.today())
+        selectedMonth.value = safeMonth
+        selectedDate.value = safeDate
     }
     fun toggleToday(habit: HabitEntity) = toggleOnDate(habit, today)
     fun toggleOnDate(habit: HabitEntity, date: LocalDate) {
