@@ -25,7 +25,7 @@ class ReminderScheduler(private val context: Context, private val repository: Ha
         }
     }
     fun schedule(habit: HabitEntity) {
-        val minutes = habit.reminderMinutes ?: return
+        val minutes = habit.reminderMinutes ?: run { cancel(habit.id); return }
         if (!habit.reminderEnabled || habit.isPaused || habit.archivedAt != null) { cancel(habit.id); return }
         val now = LocalDateTime.now()
         var next = now.toLocalDate().atStartOfDay().plusMinutes(minutes.toLong())
