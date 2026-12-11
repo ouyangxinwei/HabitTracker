@@ -1,7 +1,9 @@
 package com.ouyangxinwei.habittracker.domain.repository
+
 import com.ouyangxinwei.habittracker.data.local.CheckInEntity
 import com.ouyangxinwei.habittracker.data.local.HabitEntity
 import kotlinx.coroutines.flow.Flow
+
 interface HabitRepository {
     fun observeActiveHabits(): Flow<List<HabitEntity>>
     fun observeHabit(id: Long): Flow<HabitEntity?>
@@ -12,5 +14,5 @@ interface HabitRepository {
     suspend fun setPaused(id: Long, paused: Boolean, now: Long)
     suspend fun setArchived(id: Long, archivedAt: Long?, now: Long)
     suspend fun deleteHabit(id: Long)
-    suspend fun toggleCheckIn(habitId: Long, localDate: String, completedAt: Long, timeZoneId: String)
+    suspend fun toggleCheckIn(habitId: Long, localDate: String, today: String, completedAt: Long, timeZoneId: String)
 }
