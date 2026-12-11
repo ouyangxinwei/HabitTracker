@@ -20,7 +20,7 @@ data class TodayUiState(
     val isLoading: Boolean = true,
     val message: String? = null
 ) {
-    val completedCount: Int get() = completedHabitIds.size
+    val completedCount: Int get() = habits.count { !it.isPaused && it.id in completedHabitIds }
     val totalCount: Int get() = habits.count { !it.isPaused }
 }
 
