@@ -27,6 +27,12 @@ class HabitRepositoryImpl(private val habitDao: HabitDao, private val checkInDao
     }
     override suspend fun setPaused(id: Long, paused: Boolean, now: Long) = habitDao.setPaused(id, paused, now)
     override suspend fun setArchived(id: Long, archivedAt: Long?, now: Long) = habitDao.setArchived(id, archivedAt, now)
+    override suspend fun setReminder(id: Long, enabled: Boolean, minutes: Int, now: Long) {
+        require(minutes in 0..1439) { "提醒时间无效。" }
+        habitDao.updateReminder(id, enabled, minutes, now)
+    }
+    override suspend fun getHabitById(id: Long): HabitEntity? = habitDao.getHabitById(id)
+    override suspend fun getEnabledReminders(): List<HabitEntity> = habitDao.getEnabledReminders()
     override suspend fun deleteHabit(id: Long) = habitDao.deleteById(id)
     override suspend fun toggleCheckIn(habitId: Long, localDate: String, today: String, completedAt: Long, timeZoneId: String) {
         require(LocalDate.parse(localDate) <= LocalDate.parse(today)) { "不能对未来日期打卡。" }
