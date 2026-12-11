@@ -87,7 +87,16 @@ fun HabitListScreen(viewModel: HabitListViewModel, title: String) {
                     TextButton(onClick = { showArchived = true }) { Text("已归档 (${state.archivedHabits.size})") }
                 }
                 if (showArchived) {
-                    LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    if (state.archivedHabits.isEmpty()) {
+                        Column(
+                            Modifier.fillMaxWidth().weight(1f),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.Center
+                        ) {
+                            Text("暂无归档习惯", style = MaterialTheme.typography.titleMedium)
+                            Text("归档的习惯会保留在这里。", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    } else LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         items(state.archivedHabits, key = { it.id }) { habit ->
                             Card(modifier = Modifier.fillMaxWidth()) {
                                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -102,7 +111,16 @@ fun HabitListScreen(viewModel: HabitListViewModel, title: String) {
                         }
                     }
                 } else {
-                    LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    if (state.habits.isEmpty()) {
+                        Column(
+                            Modifier.fillMaxWidth().weight(1f),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.Center
+                        ) {
+                            Text("从一个小习惯开始", style = MaterialTheme.typography.titleLarge)
+                            Text("点击右下角的 + 创建第一个每日习惯。", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    } else LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         items(state.habits, key = { it.id }) { habit ->
                             Card(modifier = Modifier.fillMaxWidth(), onClick = {
                                 editingHabit = habit
