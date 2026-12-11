@@ -87,7 +87,7 @@ class HabitListViewModel(
         viewModelScope.launch {
             runCatching { repository.setPaused(habit.id, !habit.isPaused, dateProvider.nowMillis()) }
                 .onSuccess {
-                    if (habit.isPaused) reminderScheduler.schedule(habit) else reminderScheduler.cancel(habit.id)
+                    if (habit.isPaused) reminderScheduler.schedule(habit.copy(isPaused = false)) else reminderScheduler.cancel(habit.id)
                     message.value = if (habit.isPaused) "习惯已恢复" else "习惯已暂停"
                 }.onFailure { message.value = it.message ?: "操作失败" }
         }
@@ -103,7 +103,7 @@ class HabitListViewModel(
         viewModelScope.launch {
             runCatching { repository.setArchived(habit.id, null, dateProvider.nowMillis()) }
                 .onSuccess {
-                    if (!habit.isPaused) reminderScheduler.schedule(habit)
+                    if (!habit.isPaused) reminderScheduler.schedule(habit.copy(archivedAt = null))
                     message.value = "习惯已恢复"
                 }.onFailure { message.value = it.message ?: "恢复失败" }
         }
