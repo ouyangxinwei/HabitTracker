@@ -66,7 +66,7 @@ fun HabitListScreen(viewModel: HabitListViewModel, title: String) {
             if (title == "今日") {
                 Text(state.dateLabel, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Text("已完成 ${state.completedCount} / ${state.totalCount}", style = MaterialTheme.typography.titleMedium)
-                HabitCards(state.habits, state.completedHabitIds, true, viewModel, onEdit = { })
+                HabitCards(state.habits, state.completedHabitIds, true, viewModel, modifier = Modifier.weight(1f))
             } else {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     TextButton(onClick = { showArchived = false }) { Text("进行中 (${state.habits.size})") }
@@ -141,15 +141,15 @@ private fun HabitCards(
     completedIds: Set<Long>,
     allowCheckIn: Boolean,
     viewModel: HabitListViewModel,
-    onEdit: (HabitEntity) -> Unit
+    modifier: Modifier = Modifier
 ) {
     if (habits.isEmpty()) {
-        Column(Modifier.fillMaxWidth().weight(1f), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+        Column(modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
             Text("还没有习惯", style = MaterialTheme.typography.titleLarge)
             Text("前往“习惯”页面创建第一个每日习惯。", color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     } else {
-        LazyColumn(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        LazyColumn(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             items(habits, key = { it.id }) { habit ->
                 Card(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp)) {
                     Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
