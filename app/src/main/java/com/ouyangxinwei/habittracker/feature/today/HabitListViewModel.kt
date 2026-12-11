@@ -42,23 +42,36 @@ class HabitListViewModel(
     private val dateProvider: DateProvider,
     private val reminderScheduler: ReminderScheduler
 ) : ViewModel() {
-    private val today = dateProvider.today()
-    private val selectedDate = MutableStateFlow(today)
-    private val selectedMonth = MutableStateFlow(YearMonth.from(today))
+    private val currentToday = MutableStateFlow(dateProvider.today())
+    private val selectedDate = MutableStateFlow(currentToday.value)
+    private val selectedMonth = MutableStateFlow(YearMonth.from(currentToday.value))
     private val message = MutableStateFlow<String?>(null)
     private val selectedDateCheckIns = selectedDate.flatMapLatest { repository.observeCheckIns(it.toString()) }
     private val habitLists = combine(repository.observeActiveHabits(), repository.observeArchivedHabits(), repository.observeAllHabits()) { active, archived, all ->
         HabitLists(active, archived, all)
     }
     private val dailyData = combine(habitLists, selectedDateCheckIns) { lists, checkIns -> DailyData(lists, checkIns) }
-    val uiState: StateFlow<TodayUiState> = combine(dailyData, repository.observeAllCheckIns(), selectedDate, selectedMonth) { daily, allCheckIns, date, month ->
+    val uiState: StateFlow<TodayUiState> = combine(
+        dailyData, repository.observeAllCheckIns(), selectedDate, selectedMonth, currentToday
+    ) { daily, allCheckIns, date, month, today ->
         TodayUiState(
             dateLabel = today.toString(), habits = daily.lists.active, archivedHabits = daily.lists.archived,
             allHabits = daily.lists.all, completedHabitIds = daily.checkIns.map { it.habitId }.toSet(),
             allCheckIns = allCheckIns, selectedDate = date.toString(), selectedMonth = month.toString(), isLoading = false
         )
     }.combine(message) { state, currentMessage -> state.copy(message = currentMessage) }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), TodayUiState(today.toString()))
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), TodayUiState(currentToday.value.toString()))
+
+    fun refreshDateState() {
+        val latestToday = dateProvider.today()
+        val previousToday = currentToday.value
+        if (latestToday == previousToday) return
+        currentToday.value = latestToday
+        if (selectedDate.value == previousToday) {
+            selectedDate.value = latestToday
+            selectedMonth.value = YearMonth.from(latestToday)
+        }
+    }
 
     fun selectDate(date: LocalDate) {
         val safe = date.coerceAtMost(dateProvider.today())
@@ -74,7 +87,7 @@ class HabitListViewModel(
         selectedMonth.value = safeMonth
         selectedDate.value = safeDate
     }
-    fun toggleToday(habit: HabitEntity) = toggleOnDate(habit, today)
+    fun toggleToday(habit: HabitEntity) = toggleOnDate(habit, dateProvider.today())
     fun toggleOnDate(habit: HabitEntity, date: LocalDate) {
         if (habit.isPaused || habit.archivedAt != null || date.isAfter(dateProvider.today())) return
         viewModelScope.launch {
