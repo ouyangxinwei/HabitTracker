@@ -59,7 +59,7 @@ fun HabitTrackerApp() {
         NavHost(navController, startDestination = "today", modifier = Modifier.padding(padding)) {
             composable("today") { HabitListScreen(viewModel, "今日") }
             composable("habits") { HabitListScreen(viewModel, "习惯") }
-            composable("calendar") { CalendarScreen(viewModel) { navController.navigate("history") }
+            composable("calendar") { CalendarScreen(viewModel) { navController.navigate("history") } }
             composable("history") { HistoryScreen(viewModel) }
             composable("statistics") { StatisticsScreen(viewModel) }
             composable("settings") { PlaceholderScreen("设置") }
