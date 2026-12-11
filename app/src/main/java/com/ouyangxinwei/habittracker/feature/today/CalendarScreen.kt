@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
@@ -33,7 +34,7 @@ import java.time.format.TextStyle
 import java.util.Locale
 
 @Composable
-fun CalendarScreen(viewModel: HabitListViewModel) {
+fun CalendarScreen(viewModel: HabitListViewModel, onOpenHistory: () -> Unit) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
     val month = YearMonth.parse(state.selectedMonth)
@@ -83,6 +84,7 @@ fun CalendarScreen(viewModel: HabitListViewModel) {
             val names = selectedCheckIns.mapNotNull { item -> state.allHabits.firstOrNull { it.id == item.habitId }?.name }
             if (names.isEmpty()) Text("这一天没有打卡记录。", color = MaterialTheme.colorScheme.onSurfaceVariant)
             else names.forEach { Text("• " + it) }
+            Button(onClick = onOpenHistory, enabled = !selected.isAfter(today)) { Text("查看当天完整明细") }
         }
     }
 }
