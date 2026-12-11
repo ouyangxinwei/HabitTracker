@@ -57,7 +57,7 @@ fun StatisticsScreen(viewModel: HabitListViewModel) {
             }
             Text("各习惯表现", style = MaterialTheme.typography.titleLarge)
             if (stats.isEmpty()) Text("创建习惯并开始打卡后，这里会显示统计。", color = MaterialTheme.colorScheme.onSurfaceVariant)
-            else LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            else LazyColumn(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 items(stats, key = { it.habitId }) { item ->
                     Card(Modifier.fillMaxWidth()) {
                         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
