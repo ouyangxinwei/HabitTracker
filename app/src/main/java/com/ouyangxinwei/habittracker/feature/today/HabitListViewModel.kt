@@ -6,6 +6,7 @@ import com.ouyangxinwei.habittracker.core.time.DateProvider
 import com.ouyangxinwei.habittracker.data.local.CheckInEntity
 import com.ouyangxinwei.habittracker.data.local.HabitEntity
 import com.ouyangxinwei.habittracker.domain.repository.HabitRepository
+import com.ouyangxinwei.habittracker.reminder.ReminderScheduler
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -36,7 +37,11 @@ data class TodayUiState(
 private data class HabitLists(val active: List<HabitEntity>, val archived: List<HabitEntity>, val all: List<HabitEntity>)
 private data class DailyData(val lists: HabitLists, val checkIns: List<CheckInEntity>)
 
-class HabitListViewModel(private val repository: HabitRepository, private val dateProvider: DateProvider) : ViewModel() {
+class HabitListViewModel(
+    private val repository: HabitRepository,
+    private val dateProvider: DateProvider,
+    private val reminderScheduler: ReminderScheduler
+) : ViewModel() {
     private val today = dateProvider.today()
     private val selectedDate = MutableStateFlow(today)
     private val selectedMonth = MutableStateFlow(YearMonth.from(today))
@@ -64,8 +69,7 @@ class HabitListViewModel(private val repository: HabitRepository, private val da
         val currentMonth = YearMonth.from(dateProvider.today())
         val safeMonth = if (month.isAfter(currentMonth)) currentMonth else month
         val currentDate = selectedDate.value
-        val day = minOf(currentDate.dayOfMonth, safeMonth.lengthOfMonth())
-        val candidate = safeMonth.atDay(day)
+        val candidate = safeMonth.atDay(minOf(currentDate.dayOfMonth, safeMonth.lengthOfMonth()))
         val safeDate = candidate.coerceAtMost(dateProvider.today())
         selectedMonth.value = safeMonth
         selectedDate.value = safeDate
@@ -82,31 +86,47 @@ class HabitListViewModel(private val repository: HabitRepository, private val da
     fun togglePaused(habit: HabitEntity) {
         viewModelScope.launch {
             runCatching { repository.setPaused(habit.id, !habit.isPaused, dateProvider.nowMillis()) }
-                .onSuccess { message.value = if (habit.isPaused) "习惯已恢复" else "习惯已暂停" }
-                .onFailure { message.value = it.message ?: "操作失败" }
+                .onSuccess {
+                    if (habit.isPaused) reminderScheduler.schedule(habit) else reminderScheduler.cancel(habit.id)
+                    message.value = if (habit.isPaused) "习惯已恢复" else "习惯已暂停"
+                }.onFailure { message.value = it.message ?: "操作失败" }
         }
     }
     fun archive(habit: HabitEntity) {
         viewModelScope.launch {
             runCatching { repository.setArchived(habit.id, dateProvider.nowMillis(), dateProvider.nowMillis()) }
-                .onSuccess { message.value = "习惯已归档，历史记录已保留" }
+                .onSuccess { reminderScheduler.cancel(habit.id); message.value = "习惯已归档，历史记录已保留" }
                 .onFailure { message.value = it.message ?: "归档失败" }
         }
     }
     fun restore(habit: HabitEntity) {
         viewModelScope.launch {
             runCatching { repository.setArchived(habit.id, null, dateProvider.nowMillis()) }
-                .onSuccess { message.value = "习惯已恢复" }
-                .onFailure { message.value = it.message ?: "恢复失败" }
+                .onSuccess {
+                    if (!habit.isPaused) reminderScheduler.schedule(habit)
+                    message.value = "习惯已恢复"
+                }.onFailure { message.value = it.message ?: "恢复失败" }
         }
     }
     fun delete(habit: HabitEntity) {
         viewModelScope.launch {
             runCatching { repository.deleteHabit(habit.id) }
-                .onSuccess { message.value = "习惯及其打卡记录已删除" }
+                .onSuccess { reminderScheduler.cancel(habit.id); message.value = "习惯及其打卡记录已删除" }
                 .onFailure { message.value = it.message ?: "删除失败" }
         }
     }
+    fun setReminder(habit: HabitEntity, enabled: Boolean, minutes: Int) {
+        viewModelScope.launch {
+            runCatching { repository.setReminder(habit.id, enabled, minutes, dateProvider.nowMillis()) }
+                .onSuccess {
+                    val updated = habit.copy(reminderEnabled = enabled, reminderMinutes = minutes)
+                    if (enabled && !updated.isPaused && updated.archivedAt == null) reminderScheduler.schedule(updated)
+                    else reminderScheduler.cancel(habit.id)
+                    message.value = if (enabled) "已设置每日提醒" else "已关闭提醒"
+                }.onFailure { message.value = it.message ?: "提醒设置失败" }
+        }
+    }
+    fun showMessage(text: String) { message.value = text }
     fun saveHabit(id: Long?, name: String, description: String) {
         viewModelScope.launch {
             runCatching {
@@ -118,11 +138,11 @@ class HabitListViewModel(private val repository: HabitRepository, private val da
     }
     fun clearMessage() { message.value = null }
     companion object {
-        fun factory(repository: HabitRepository, dateProvider: DateProvider) = object : ViewModelProvider.Factory {
+        fun factory(repository: HabitRepository, dateProvider: DateProvider, reminderScheduler: ReminderScheduler) = object : ViewModelProvider.Factory {
             @Suppress("UNCHECKED_CAST")
             override fun <T : ViewModel> create(modelClass: Class<T>): T {
                 require(modelClass.isAssignableFrom(HabitListViewModel::class.java))
-                return HabitListViewModel(repository, dateProvider) as T
+                return HabitListViewModel(repository, dateProvider, reminderScheduler) as T
             }
         }
     }
