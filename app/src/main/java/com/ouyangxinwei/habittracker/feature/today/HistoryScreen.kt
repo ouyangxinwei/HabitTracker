@@ -52,7 +52,8 @@ fun HistoryScreen(viewModel: HabitListViewModel) {
             if (selected.isAfter(today)) {
                 Text("未来日期不能打卡。")
             } else {
-                val habits = state.allHabits
+                val nextDayStart = selected.plusDays(1).atStartOfDay(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
+                val habits = state.allHabits.filter { it.createdAt < nextDayStart }
                 val completed = state.completedHabitIds
                 if (habits.isEmpty()) {
                     Text("暂无习惯记录", color = MaterialTheme.colorScheme.onSurfaceVariant)
