@@ -11,6 +11,12 @@ interface HabitDao {
     @Query("SELECT * FROM habits WHERE archivedAt IS NULL ORDER BY createdAt DESC")
     fun observeActiveHabits(): Flow<List<HabitEntity>>
 
+    @Query("SELECT * FROM habits WHERE archivedAt IS NOT NULL ORDER BY archivedAt DESC")
+    fun observeArchivedHabits(): Flow<List<HabitEntity>>
+
+    @Query("SELECT * FROM habits ORDER BY createdAt DESC")
+    fun observeAllHabits(): Flow<List<HabitEntity>>
+
     @Query("SELECT * FROM habits WHERE id = :id LIMIT 1")
     fun observeHabit(id: Long): Flow<HabitEntity?>
 
@@ -20,7 +26,7 @@ interface HabitDao {
     @Query("UPDATE habits SET name=:name, description=:description, updatedAt=:updatedAt WHERE id=:id AND archivedAt IS NULL")
     suspend fun updateDetails(id: Long, name: String, description: String?, updatedAt: Long)
 
-    @Query("UPDATE habits SET isPaused=:paused, updatedAt=:updatedAt WHERE id=:id")
+    @Query("UPDATE habits SET isPaused=:paused, updatedAt=:updatedAt WHERE id=:id AND archivedAt IS NULL")
     suspend fun setPaused(id: Long, paused: Boolean, updatedAt: Long)
 
     @Query("UPDATE habits SET archivedAt=:archivedAt, updatedAt=:updatedAt WHERE id=:id")

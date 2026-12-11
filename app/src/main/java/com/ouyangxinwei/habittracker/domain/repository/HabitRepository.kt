@@ -6,6 +6,8 @@ import kotlinx.coroutines.flow.Flow
 
 interface HabitRepository {
     fun observeActiveHabits(): Flow<List<HabitEntity>>
+    fun observeArchivedHabits(): Flow<List<HabitEntity>>
+    fun observeAllHabits(): Flow<List<HabitEntity>>
     fun observeHabit(id: Long): Flow<HabitEntity?>
     fun observeCheckIns(date: String): Flow<List<CheckInEntity>>
     fun observeCheckInsForHabit(habitId: Long): Flow<List<CheckInEntity>>

@@ -13,6 +13,8 @@ class HabitRepositoryImpl(
     private val checkInDao: CheckInDao
 ) : HabitRepository {
     override fun observeActiveHabits(): Flow<List<HabitEntity>> = habitDao.observeActiveHabits()
+    override fun observeArchivedHabits(): Flow<List<HabitEntity>> = habitDao.observeArchivedHabits()
+    override fun observeAllHabits(): Flow<List<HabitEntity>> = habitDao.observeAllHabits()
     override fun observeHabit(id: Long): Flow<HabitEntity?> = habitDao.observeHabit(id)
     override fun observeCheckIns(date: String): Flow<List<CheckInEntity>> = checkInDao.observeByDate(date)
     override fun observeCheckInsForHabit(habitId: Long): Flow<List<CheckInEntity>> = checkInDao.observeByHabit(habitId)
@@ -51,7 +53,8 @@ class HabitRepositoryImpl(
         completedAt: Long,
         timeZoneId: String
     ) {
-        require(LocalDate.parse(localDate) <= LocalDate.parse(today)) { "不能对未来日期打卡。" }
+        val selected = LocalDate.parse(localDate)
+        require(selected <= LocalDate.parse(today)) { "不能对未来日期打卡。" }
         if (checkInDao.find(habitId, localDate) != null) {
             checkInDao.delete(habitId, localDate)
         } else {

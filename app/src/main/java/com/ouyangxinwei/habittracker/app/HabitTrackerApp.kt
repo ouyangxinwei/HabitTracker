@@ -25,6 +25,7 @@ import com.ouyangxinwei.habittracker.HabitTrackerApplication
 import com.ouyangxinwei.habittracker.feature.placeholder.PlaceholderScreen
 import com.ouyangxinwei.habittracker.feature.today.HabitListScreen
 import com.ouyangxinwei.habittracker.feature.today.HabitListViewModel
+import com.ouyangxinwei.habittracker.feature.today.HistoryScreen
 
 private data class Destination(
     val route: String,
@@ -47,12 +48,8 @@ fun HabitTrackerApp() {
     val currentRoute = currentEntry.value?.destination?.route
     val application = LocalContext.current.applicationContext as HabitTrackerApplication
     val viewModel: HabitListViewModel = viewModel(
-        factory = HabitListViewModel.factory(
-            application.container.habitRepository,
-            application.container.dateProvider
-        )
+        factory = HabitListViewModel.factory(application.container.habitRepository, application.container.dateProvider)
     )
-
     Scaffold(
         bottomBar = {
             NavigationBar {
@@ -76,7 +73,7 @@ fun HabitTrackerApp() {
         NavHost(navController, startDestination = "today", modifier = Modifier.padding(padding)) {
             composable("today") { HabitListScreen(viewModel, "今日") }
             composable("habits") { HabitListScreen(viewModel, "习惯") }
-            composable("calendar") { PlaceholderScreen("日历") }
+            composable("calendar") { HistoryScreen(viewModel) }
             composable("statistics") { PlaceholderScreen("统计") }
             composable("settings") { PlaceholderScreen("设置") }
         }

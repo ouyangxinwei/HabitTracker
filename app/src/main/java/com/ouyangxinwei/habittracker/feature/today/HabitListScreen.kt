@@ -42,85 +42,68 @@ fun HabitListScreen(viewModel: HabitListViewModel, title: String) {
     val snackbarHostState = remember { SnackbarHostState() }
     var editingHabit by remember { mutableStateOf<HabitEntity?>(null) }
     var showEditor by remember { mutableStateOf(false) }
+    var showArchived by remember { mutableStateOf(false) }
+    var deleteTarget by remember { mutableStateOf<HabitEntity?>(null) }
 
     LaunchedEffect(state.message) {
-        state.message?.let {
-            snackbarHostState.showSnackbar(it)
-            viewModel.clearMessage()
-        }
+        state.message?.let { snackbarHostState.showSnackbar(it); viewModel.clearMessage() }
     }
 
     Scaffold(
         snackbarHost = { SnackbarHost(snackbarHostState) },
         floatingActionButton = {
-            FloatingActionButton(onClick = {
+            if (title == "习惯") FloatingActionButton(onClick = {
                 editingHabit = null
                 showEditor = true
-            }) {
-                Icon(Icons.Default.Add, contentDescription = "新建习惯")
-            }
+            }) { Icon(Icons.Default.Add, contentDescription = "新建习惯") }
         }
     ) { padding ->
         Column(
             modifier = Modifier.fillMaxSize().padding(padding).padding(horizontal = 20.dp, vertical = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Text(title, style = MaterialTheme.typography.headlineMedium)
-            Text(state.dateLabel, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-
             if (title == "今日") {
+                Text(state.dateLabel, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Text("已完成 ${state.completedCount} / ${state.totalCount}", style = MaterialTheme.typography.titleMedium)
-            }
-
-            if (state.habits.isEmpty()) {
-                Column(
-                    modifier = Modifier.fillMaxWidth().weight(1f),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.Center
-                ) {
-                    Text("还没有习惯", style = MaterialTheme.typography.titleLarge)
-                    Text("点击右下角 +，创建第一个每日习惯。", color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
+                HabitCards(state.habits, state.completedHabitIds, true, viewModel, onEdit = { })
             } else {
-                LazyColumn(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    items(state.habits, key = { it.id }) { habit ->
-                        val completed = habit.id in state.completedHabitIds
-                        Card(
-                            modifier = Modifier.fillMaxWidth(),
-                            shape = RoundedCornerShape(16.dp),
-                            onClick = {
-                                editingHabit = habit
-                                showEditor = true
-                            }
-                        ) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth().padding(16.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Column(modifier = Modifier.weight(1f)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    TextButton(onClick = { showArchived = false }) { Text("进行中 (${state.habits.size})") }
+                    TextButton(onClick = { showArchived = true }) { Text("已归档 (${state.archivedHabits.size})") }
+                }
+                if (showArchived) {
+                    LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        items(state.archivedHabits, key = { it.id }) { habit ->
+                            Card(modifier = Modifier.fillMaxWidth()) {
+                                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                     Text(habit.name, style = MaterialTheme.typography.titleMedium)
-                                    habit.description?.takeIf { it.isNotBlank() }?.let {
-                                        Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                    }
-                                    if (habit.isPaused) {
-                                        Text("已暂停", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.tertiary)
+                                    Text("已归档", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    Row {
+                                        TextButton(onClick = { viewModel.restore(habit) }) { Text("恢复") }
+                                        TextButton(onClick = { deleteTarget = habit }) { Text("永久删除") }
                                     }
                                 }
-                                if (title == "今日") {
-                                    Checkbox(
-                                        checked = completed,
-                                        enabled = !habit.isPaused,
-                                        onCheckedChange = { viewModel.toggleToday(habit) }
-                                    )
-                                } else {
-                                    TextButton(onClick = {
-                                        editingHabit = habit
-                                        showEditor = true
-                                    }) {
-                                        Text("编辑")
+                            }
+                        }
+                    }
+                } else {
+                    LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        items(state.habits, key = { it.id }) { habit ->
+                            Card(modifier = Modifier.fillMaxWidth(), onClick = {
+                                editingHabit = habit
+                                showEditor = true
+                            }) {
+                                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Text(habit.name, style = MaterialTheme.typography.titleMedium)
+                                    habit.description?.let { Text(it, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                                    if (habit.isPaused) Text("已暂停", color = MaterialTheme.colorScheme.tertiary)
+                                    Row {
+                                        TextButton(onClick = { viewModel.togglePaused(habit) }) {
+                                            Text(if (habit.isPaused) "恢复" else "暂停")
+                                        }
+                                        TextButton(onClick = { viewModel.archive(habit) }) { Text("归档") }
+                                        TextButton(onClick = { deleteTarget = habit }) { Text("删除") }
                                     }
                                 }
                             }
@@ -131,56 +114,77 @@ fun HabitListScreen(viewModel: HabitListViewModel, title: String) {
         }
     }
 
-    if (showEditor) {
-        HabitEditorDialog(
-            habit = editingHabit,
-            onDismiss = { showEditor = false },
-            onSave = { name, description ->
-                viewModel.saveHabit(editingHabit?.id, name, description)
-                showEditor = false
-            }
+    if (showEditor) HabitEditorDialog(
+        habit = editingHabit,
+        onDismiss = { showEditor = false },
+        onSave = { name, description ->
+            viewModel.saveHabit(editingHabit?.id, name, description)
+            showEditor = false
+        }
+    )
+    deleteTarget?.let { habit ->
+        AlertDialog(
+            onDismissRequest = { deleteTarget = null },
+            title = { Text("永久删除习惯？") },
+            text = { Text("“${habit.name}”及其全部历史打卡记录都会被删除，且无法恢复。") },
+            confirmButton = {
+                Button(onClick = { viewModel.delete(habit); deleteTarget = null }) { Text("永久删除") }
+            },
+            dismissButton = { TextButton(onClick = { deleteTarget = null }) { Text("取消") } }
         )
     }
 }
 
 @Composable
-private fun HabitEditorDialog(
-    habit: HabitEntity?,
-    onDismiss: () -> Unit,
-    onSave: (String, String) -> Unit
+private fun HabitCards(
+    habits: List<HabitEntity>,
+    completedIds: Set<Long>,
+    allowCheckIn: Boolean,
+    viewModel: HabitListViewModel,
+    onEdit: (HabitEntity) -> Unit
 ) {
+    if (habits.isEmpty()) {
+        Column(Modifier.fillMaxWidth().weight(1f), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+            Text("还没有习惯", style = MaterialTheme.typography.titleLarge)
+            Text("前往“习惯”页面创建第一个每日习惯。", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    } else {
+        LazyColumn(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            items(habits, key = { it.id }) { habit ->
+                Card(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp)) {
+                    Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text(habit.name, style = MaterialTheme.typography.titleMedium)
+                            habit.description?.takeIf { it.isNotBlank() }?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+                            if (habit.isPaused) Text("已暂停", color = MaterialTheme.colorScheme.tertiary)
+                        }
+                        if (allowCheckIn) Checkbox(
+                            checked = habit.id in completedIds,
+                            enabled = !habit.isPaused,
+                            onCheckedChange = { viewModel.toggleToday(habit) }
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun HabitEditorDialog(habit: HabitEntity?, onDismiss: () -> Unit, onSave: (String, String) -> Unit) {
     var name by remember(habit?.id) { mutableStateOf(habit?.name.orEmpty()) }
     var description by remember(habit?.id) { mutableStateOf(habit?.description.orEmpty()) }
     val valid = name.trim().isNotEmpty() && name.trim().length <= 80
-
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(if (habit == null) "新建习惯" else "编辑习惯") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                OutlinedTextField(
-                    value = name,
-                    onValueChange = { name = it.take(100) },
-                    label = { Text("习惯名称") },
-                    supportingText = { Text("必填，最多 80 个字符") },
-                    singleLine = true
-                )
-                OutlinedTextField(
-                    value = description,
-                    onValueChange = { description = it.take(200) },
-                    label = { Text("备注（可选）") },
-                    minLines = 2,
-                    maxLines = 3
-                )
+                OutlinedTextField(value = name, onValueChange = { name = it.take(100) }, label = { Text("习惯名称") }, supportingText = { Text("必填，最多 80 个字符") }, singleLine = true)
+                OutlinedTextField(value = description, onValueChange = { description = it.take(200) }, label = { Text("备注（可选）") }, minLines = 2, maxLines = 3)
             }
         },
-        confirmButton = {
-            Button(onClick = { onSave(name, description) }, enabled = valid) {
-                Text("保存")
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) { Text("取消") }
-        }
+        confirmButton = { Button(onClick = { onSave(name, description) }, enabled = valid) { Text("保存") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("取消") } }
     )
 }
