@@ -15,6 +15,9 @@ interface HabitRepository {
     suspend fun updateHabit(id: Long, name: String, description: String?, now: Long)
     suspend fun setPaused(id: Long, paused: Boolean, now: Long)
     suspend fun setArchived(id: Long, archivedAt: Long?, now: Long)
+    suspend fun setReminder(id: Long, enabled: Boolean, minutes: Int, now: Long)
+    suspend fun getHabitById(id: Long): HabitEntity?
+    suspend fun getEnabledReminders(): List<HabitEntity>
     suspend fun deleteHabit(id: Long)
     suspend fun toggleCheckIn(habitId: Long, localDate: String, today: String, completedAt: Long, timeZoneId: String)
 }
