@@ -13,6 +13,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import java.time.LocalDate
 
 data class TodayUiState(
     val dateLabel: String,
@@ -36,34 +37,35 @@ class HabitListViewModel(
     private val selectedDate = MutableStateFlow(today)
     private val message = MutableStateFlow<String?>(null)
     private val selectedDateCheckIns = selectedDate.flatMapLatest { repository.observeCheckIns(it.toString()) }
-
-    val uiState: StateFlow<TodayUiState> = combine(
+    private val habitLists = combine(
         repository.observeActiveHabits(),
         repository.observeArchivedHabits(),
-        repository.observeAllHabits(),
-        selectedDate,
-        selectedDateCheckIns,
-        message
-    ) { active, archived, all, date, checkIns, currentMessage ->
+        repository.observeAllHabits()
+    ) { active, archived, all -> Triple(active, archived, all) }
+
+    val uiState: StateFlow<TodayUiState> = combine(
+        combine(habitLists, selectedDateCheckIns) { lists, checkIns -> lists to checkIns },
+        selectedDate
+    ) { data, date ->
         TodayUiState(
             dateLabel = today.toString(),
-            habits = active,
-            archivedHabits = archived,
-            allHabits = all,
-            completedHabitIds = checkIns.map { it.habitId }.toSet(),
+            habits = data.first.first,
+            archivedHabits = data.first.second,
+            allHabits = data.first.third,
+            completedHabitIds = data.second.map { it.habitId }.toSet(),
             selectedDate = date.toString(),
-            isLoading = false,
-            message = currentMessage
+            isLoading = false
         )
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), TodayUiState(today.toString()))
+    }.combine(message) { state, currentMessage -> state.copy(message = currentMessage) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), TodayUiState(today.toString()))
 
-    fun selectDate(date: java.time.LocalDate) {
+    fun selectDate(date: LocalDate) {
         selectedDate.value = date.coerceAtMost(dateProvider.today())
     }
 
     fun toggleToday(habit: HabitEntity) = toggleOnDate(habit, today)
 
-    fun toggleOnDate(habit: HabitEntity, date: java.time.LocalDate) {
+    fun toggleOnDate(habit: HabitEntity, date: LocalDate) {
         if (habit.isPaused || habit.archivedAt != null || date.isAfter(dateProvider.today())) return
         viewModelScope.launch {
             runCatching {
